@@ -15,7 +15,8 @@ CURATION_ENABLED = True
 #   link  : 카카오 큐레이터 링크 (필수. 비워두면 이 자리의 광고만 빠집니다)
 #   image : 제품 이미지 주소 (비워두면 링크에서 자동으로 가져옵니다.
 #           자동으로 안 나오면 여기에 이미지 주소를 직접 붙여 넣으세요)
-#   title : 이미지 설명 문구 (비워두면 자동. 이미지가 없을 때 버튼 글자로도 쓰임)
+#   title : 제품 이름 (비워두면 자동. 이미지 아래 글자와 이미지가 없을 때 버튼 글자로 쓰임.
+#           자동 이름이 이상하면 여기에 원하는 제품 이름을 직접 적으세요)
 CURATION_TOP = dict(                       # 맨 위 광고
     link="https://gift-link.kakao.com/c/IXc8wreC",
     image="",
@@ -187,7 +188,7 @@ def curation_lookup(item):
 
 
 def curation_ad(label_, item):
-    # [큐레이션] 광고 1개: 제품 이미지(클릭하면 큐레이터 링크로 이동) + 아래에 수수료 안내 문구
+    # [큐레이션] 광고 1개: 제품 이미지(클릭하면 큐레이터 링크로 이동) + 제품 이름 + 아래에 수수료 안내 문구
     link = item.get("link", "").strip()
     if not link:
         return ""
@@ -202,7 +203,9 @@ def curation_ad(label_, item):
         inner = img
     else:
         inner = el("span", html.escape(title or "추천 상품 보러가기"), class_="adbtn")
-    a = el("a", inner, href=link, target="_blank", rel="noopener noreferrer sponsored")
+    # [큐레이션] 이미지가 있을 때 제품 이름을 이미지 아래에 글자로 표시 (이름을 숨기려면 아래 줄을 name_html = "" 로 바꾸세요)
+    name_html = el("span", html.escape(title), class_="adname") if (image and title) else ""
+    a = el("a", inner + name_html, href=link, target="_blank", rel="noopener noreferrer sponsored")
     note = el("p", html.escape(CURATION_NOTICE), class_="adnote")
     return el("div", a + note, class_="ad")
 
@@ -252,14 +255,15 @@ updated = now.strftime("%Y-%m-%d %H:%M")
 CSS = ("body{max-width:720px;margin:auto;padding:16px;font-family:sans-serif}\n"
        ".foot{color:#888;font-size:.85em;margin-top:2em}\n")
 
-# [큐레이션] 광고 스타일 (가운데 정렬, 이미지 최대 크기, 안내 문구 글자 크기)
+# [큐레이션] 광고 스타일 (가운데 정렬, 이미지 최대 크기, 제품 이름, 안내 문구 글자 크기)
 CSS += (".ad{text-align:center;margin:14px 0}\n"
         ".ad a{display:inline-block;text-decoration:none}\n"
         ".ad img{display:block;max-width:100%;max-height:320px;height:auto;margin:0 auto;"
         "border-radius:8px;border:1px solid #ddd}\n"
         ".adbtn{display:inline-block;padding:12px 20px;background:#f6f8fa;border:1px solid #ddd;"
         "border-radius:8px;color:#222}\n"
-        ".adnote{color:#888;font-size:.75rem;margin:6px 0 0}\n")
+        ".adnote{color:#888;font-size:.75rem;margin:6px 0 0}\n"
+        ".adname{display:block;margin-top:8px;font-size:.9rem;font-weight:600;color:#222}\n")
 
 css_hash = base64.b64encode(hashlib.sha256(CSS.encode("utf-8")).digest()).decode()
 CSP = ("default-src 'none'; style-src 'sha256-" + css_hash + "'; "
@@ -281,7 +285,6 @@ head = (
     + meta(name="viewport", content="width=device-width, initial-scale=1")
     + meta(property="og:title", content="오늘의 AI 위험 뉴스 (" + today + ")")
     + meta(property="og:description", content="AI 통제·정렬·초지능·자율무기 관련 최신 뉴스 모음")
-    + meta(property="og:image", content="https://Anderson9544.github.io/skynet-news/skynetnews.png")
     + el("title", "오늘의 AI 위험 뉴스")
     + el("style", CSS)
 )
