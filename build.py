@@ -281,6 +281,7 @@ head = (
     + meta(name="viewport", content="width=device-width, initial-scale=1")
     + meta(property="og:title", content="오늘의 AI 위험 뉴스 (" + today + ")")
     + meta(property="og:description", content="AI 통제·정렬·초지능·자율무기 관련 최신 뉴스 모음")
+    + meta(property="og:image", content="https://Anderson9544.github.io/skynet-news/skynetnews.png")
     + el("title", "오늘의 AI 위험 뉴스")
     + el("style", CSS)
 )
