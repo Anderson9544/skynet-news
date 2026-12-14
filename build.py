@@ -1,10 +1,35 @@
 import base64, datetime, hashlib, html, re, sys, time, unicodedata, urllib.parse
 from operator import ge, gt, lt
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 import feedparser, requests
+from bs4 import BeautifulSoup
 
 LT = chr(60)   # 여는 꺾쇠
 GT = chr(62)   # 닫는 꺾쇠
+
+# ==================== [큐레이션] 카카오 선물하기 큐레이션 광고 설정 ====================
+# [큐레이션] 광고 전체 ON/OFF 스위치: False로 바꾸면 위/아래 광고와 안내 문구가 모두 빠집니다.
+CURATION_ENABLED = True
+
+# [큐레이션] 광고하는 제품을 바꾸려면 아래 link="" 안의 주소만 새 링크로 교체하세요.
+#   link  : 카카오 큐레이터 링크 (필수. 비워두면 이 자리의 광고만 빠집니다)
+#   image : 제품 이미지 주소 (비워두면 링크에서 자동으로 가져옵니다.
+#           자동으로 안 나오면 여기에 이미지 주소를 직접 붙여 넣으세요)
+#   title : 이미지 설명 문구 (비워두면 자동. 이미지가 없을 때 버튼 글자로도 쓰임)
+CURATION_TOP = dict(                       # 맨 위 광고
+    link="https://gift-link.kakao.com/c/IXc8wreC",
+    image="",
+    title="",
+)
+CURATION_BOTTOM = dict(                    # 맨 아래 광고
+    link="https://gift-link.kakao.com/c/Q08a376s",
+    image="",
+    title="",
+)
+
+# [큐레이션] 카카오 정책상 광고 밑에 반드시 넣어야 하는 안내 문구 (위/아래 광고 밑에 똑같이 들어갑니다)
+CURATION_NOTICE = "이 포스팅은 선물하기 큐레이터 활동의 일환으로, 주문 발생 시 일정액의 수수료를 제공받습니다."
+# ====================================================================================
 
 NORMAL = ["강인공지능", "인류 멸종", "인간 멸종", "재귀적개선", "재귀적 자기개선", "지능 폭발",
           "통제 상실", "인공지능 통제", "ai 통제", "ai 정렬", "인공지능 정렬", "초지능",
@@ -120,6 +145,68 @@ def meta(**attrs):
     return LT + "meta" + attr_str(attrs) + GT
 
 
+# ---------- [큐레이션] 광고 조립 도구 ----------
+def kakao_host_ok(url):
+    # [큐레이션] 카카오 도메인(kakao.com 및 하위 도메인)의 http(s) 주소만 True
+    try:
+        u = urlparse(url)
+        host = (u.hostname or "").lower()
+    except ValueError:
+        return False
+    return u.scheme in ("http", "https") and (host == "kakao.com" or host.endswith(".kakao.com"))
+
+
+def curation_lookup(item):
+    # [큐레이션] 이미지/제목 결정 순서: 1) 위 설정에 직접 적은 값 2) 링크에서 자동 추출
+    link = item.get("link", "").strip()
+    image = item.get("image", "").strip()
+    title = item.get("title", "").strip()
+    if image and title:
+        return image, title
+    got_img, got_title = "", ""
+    try:
+        r = requests.get(link, headers=HEADERS, timeout=(10, 20), allow_redirects=True)
+        # 카카오 도메인으로 도착했을 때만 읽는다 (엉뚱한 곳으로 가면 무시)
+        if r.status_code == 200 and kakao_host_ok(r.url):
+            soup = BeautifulSoup(r.content[:2 * 1024 * 1024], "html.parser")
+            m = soup.find("meta", attrs={"property": "og:image"})
+            if m and m.get("content"):
+                got_img = urljoin(r.url, m["content"].strip())
+            m = soup.find("meta", attrs={"property": "og:title"})
+            if m and m.get("content"):
+                got_title = m["content"].strip()
+        else:
+            print(f"  [큐레이션] 예상 밖 응답: {r.status_code} {r.url}", file=sys.stderr)
+    except requests.RequestException as ex:
+        print(f"  [큐레이션] 요청 오류: {ex}", file=sys.stderr)
+    image = image or got_img
+    title = title or got_title
+    if not image.startswith("https://"):
+        image = ""   # 안전을 위해 https 이미지만 허용
+    return image, title[:100]
+
+
+def curation_ad(label_, item):
+    # [큐레이션] 광고 1개: 제품 이미지(클릭하면 큐레이터 링크로 이동) + 아래에 수수료 안내 문구
+    link = item.get("link", "").strip()
+    if not link:
+        return ""
+    if not kakao_host_ok(link):
+        print(f"  [큐레이션] {label_}: 카카오 링크가 아니라서 건너뜀: {link}", file=sys.stderr)
+        return ""
+    image, title = curation_lookup(item)
+    print(f"  [큐레이션] {label_}: 이미지 {'있음' if image else '없음(버튼으로 대체)'}", file=sys.stderr)
+    if image:
+        img = LT + "img" + attr_str(dict(src=image, alt=title or "추천 상품", loading="lazy",
+                                         referrerpolicy="no-referrer")) + GT
+        inner = img
+    else:
+        inner = el("span", html.escape(title or "추천 상품 보러가기"), class_="adbtn")
+    a = el("a", inner, href=link, target="_blank", rel="noopener noreferrer sponsored")
+    note = el("p", html.escape(CURATION_NOTICE), class_="adnote")
+    return el("div", a + note, class_="ad")
+
+
 # ---------- 수집 ----------
 jobs = [(k, False) for k in NORMAL] + [(k, True) for k in STRICT]
 
@@ -164,9 +251,28 @@ updated = now.strftime("%Y-%m-%d %H:%M")
 # ---------- 스타일 (CSP 해시로 허용) ----------
 CSS = ("body{max-width:720px;margin:auto;padding:16px;font-family:sans-serif}\n"
        ".foot{color:#888;font-size:.85em;margin-top:2em}\n")
+
+# [큐레이션] 광고 스타일 (가운데 정렬, 이미지 최대 크기, 안내 문구 글자 크기)
+CSS += (".ad{text-align:center;margin:14px 0}\n"
+        ".ad a{display:inline-block;text-decoration:none}\n"
+        ".ad img{display:block;max-width:100%;max-height:320px;height:auto;margin:0 auto;"
+        "border-radius:8px;border:1px solid #ddd}\n"
+        ".adbtn{display:inline-block;padding:12px 20px;background:#f6f8fa;border:1px solid #ddd;"
+        "border-radius:8px;color:#222}\n"
+        ".adnote{color:#888;font-size:.75rem;margin:6px 0 0}\n")
+
 css_hash = base64.b64encode(hashlib.sha256(CSS.encode("utf-8")).digest()).decode()
 CSP = ("default-src 'none'; style-src 'sha256-" + css_hash + "'; "
        "base-uri 'none'; form-action 'none'")
+
+# [큐레이션] 제품 이미지를 보여주기 위해 이미지 허용을 추가합니다. (CURATION_ENABLED가 True일 때만)
+if CURATION_ENABLED:
+    CSP += "; img-src https:"
+
+# [큐레이션] 광고 HTML 만들기 (OFF거나 link가 비어 있으면 빈 문자열이라 아무것도 안 들어감)
+print("[큐레이션]", file=sys.stderr)
+AD_TOP = curation_ad("상단", CURATION_TOP) if CURATION_ENABLED else ""
+AD_BOTTOM = curation_ad("하단", CURATION_BOTTOM) if CURATION_ENABLED else ""
 
 head = (
     meta(charset="utf-8")
@@ -180,7 +286,9 @@ head = (
 )
 body = (
     el("h1", "🤖 오늘의 AI 위험 뉴스 (" + today + ")")
+    + AD_TOP                                  # [큐레이션] 상단 광고 (제목 아래, 뉴스 목록 위)
     + "".join(sections)
+    + AD_BOTTOM                               # [큐레이션] 하단 광고 (뉴스 목록 아래, 갱신 문구 위)
     + el("p", "마지막 갱신 " + updated, class_="foot")
 )
 page = LT + "!doctype html" + GT + "\n" + el("html", el("head", head) + el("body", body), lang="ko")
