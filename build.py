@@ -7,6 +7,20 @@ from bs4 import BeautifulSoup
 LT = chr(60)   # 여는 꺾쇠
 GT = chr(62)   # 닫는 꺾쇠
 
+# ==================== [애널리틱스] 구글 애널리틱스 설정 ====================
+# [애널리틱스] 전체 ON/OFF 스위치: False로 바꾸면 애널리틱스 코드와 보안 설정 추가분, 개인정보 안내가 모두 빠집니다.
+ANALYTICS_ENABLED = True
+# [애널리틱스] 측정 ID (G-로 시작). 다른 속성으로 바꾸려면 여기만 수정하세요.
+ANALYTICS_ID = "G-B8SGJ9K5ES"
+
+# [개인정보] 개인정보(방문 기록) 수집 안내 문구 ON/OFF. 애널리틱스가 켜져 있을 때만 나옵니다.
+PRIVACY_NOTICE_ENABLED = True
+# [개인정보] 페이지 맨 아래에 표시되는 안내 문구 (필요하면 문장을 직접 고치세요)
+PRIVACY_NOTICE = ("이 사이트는 방문 통계 분석을 위해 구글 애널리틱스를 사용하며, 이 과정에서 쿠키가 사용되고 "
+                  "접속 기기·브라우저·유입 경로 등 방문 정보가 익명으로 수집될 수 있습니다. "
+                  "브라우저 설정에서 쿠키를 차단하면 수집을 거부할 수 있습니다.")
+# ==========================================================================
+
 # ==================== [큐레이션] 카카오 선물하기 큐레이션 광고 설정 ====================
 # [큐레이션] 광고 전체 ON/OFF 스위치: False로 바꾸면 위/아래 광고와 안내 문구가 모두 빠집니다.
 CURATION_ENABLED = True
@@ -265,18 +279,48 @@ CSS += (".ad{text-align:center;margin:14px 0}\n"
         ".adnote{color:#888;font-size:.75rem;margin:6px 0 0}\n"
         ".adname{display:block;margin-top:8px;font-size:.9rem;font-weight:600;color:#222}\n")
 
+# [개인정보] 개인정보(방문 기록) 수집 안내 문구 스타일 (글자 크기, 가운데 정렬)
+CSS += ".privacy{color:#888;font-size:.75rem;margin:8px 0 0;text-align:center;line-height:1.5}\n"
+
+# [애널리틱스] 구글 애널리틱스 초기화 스크립트 (아래 CSP에 이 글자 그대로의 해시가 등록되므로 내용을 고치지 마세요)
+GA_JS = ("window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}"
+         "gtag('js',new Date());gtag('config','" + ANALYTICS_ID + "');")
+
 css_hash = base64.b64encode(hashlib.sha256(CSS.encode("utf-8")).digest()).decode()
+ga_hash = base64.b64encode(hashlib.sha256(GA_JS.encode("utf-8")).digest()).decode()
 CSP = ("default-src 'none'; style-src 'sha256-" + css_hash + "'; "
        "base-uri 'none'; form-action 'none'")
 
-# [큐레이션] 제품 이미지를 보여주기 위해 이미지 허용을 추가합니다. (CURATION_ENABLED가 True일 때만)
-if CURATION_ENABLED:
+# [애널리틱스] 켜져 있으면 초기화 스크립트 해시와 구글 태그 주소에서 오는 스크립트를 허용
+if ANALYTICS_ENABLED:
+    CSP += "; script-src 'sha256-" + ga_hash + "' https://www.googletagmanager.com"
+
+# [큐레이션] 제품 이미지를 보여주기 위해 이미지 허용을 추가합니다. (큐레이션 또는 애널리틱스가 켜져 있을 때)
+# [애널리틱스] 애널리틱스도 이미지(픽셀) 요청을 쓰기 때문에 같은 허용을 공유합니다.
+if CURATION_ENABLED or ANALYTICS_ENABLED:
     CSP += "; img-src https:"
+
+# [애널리틱스] 방문 데이터를 구글로 보내기 위한 연결 허용 (ANALYTICS_ENABLED가 True일 때만)
+if ANALYTICS_ENABLED:
+    CSP += ("; connect-src https://*.google-analytics.com https://*.analytics.google.com "
+            "https://*.googletagmanager.com")
 
 # [큐레이션] 광고 HTML 만들기 (OFF거나 link가 비어 있으면 빈 문자열이라 아무것도 안 들어감)
 print("[큐레이션]", file=sys.stderr)
 AD_TOP = curation_ad("상단", CURATION_TOP) if CURATION_ENABLED else ""
 AD_BOTTOM = curation_ad("하단", CURATION_BOTTOM) if CURATION_ENABLED else ""
+
+# [애널리틱스] head에 넣을 태그 만들기 (OFF면 빈 문자열이라 아무것도 안 들어감)
+GA_TAGS = ""
+if ANALYTICS_ENABLED:
+    GA_TAGS = (el("script", "", async_="async",
+                  src="https://www.googletagmanager.com/gtag/js?id=" + ANALYTICS_ID)
+               + el("script", GA_JS))
+
+# [개인정보] 개인정보(방문 기록) 수집 안내 HTML (애널리틱스와 안내 스위치가 모두 켜져 있을 때만 생성)
+PRIVACY_HTML = ""
+if ANALYTICS_ENABLED and PRIVACY_NOTICE_ENABLED:
+    PRIVACY_HTML = el("p", html.escape(PRIVACY_NOTICE), class_="privacy")
 
 head = (
     meta(charset="utf-8")
@@ -287,6 +331,7 @@ head = (
     + meta(property="og:description", content="AI 통제·정렬·초지능·자율무기 관련 최신 뉴스 모음")
     + meta(property="og:image", content="https://anderson9544.github.io/skynet-news/skynetnews.png")   # [미리보기] 링크 공유 시 대표 이미지
     + el("title", "오늘의 AI 위험 뉴스")
+    + GA_TAGS                                 # [애널리틱스] 구글 애널리틱스 태그 (측정 ID는 맨 위 ANALYTICS_ID)
     + el("style", CSS)
 )
 body = (
@@ -295,6 +340,7 @@ body = (
     + "".join(sections)
     + AD_BOTTOM                               # [큐레이션] 하단 광고 (뉴스 목록 아래, 갱신 문구 위)
     + el("p", "마지막 갱신 " + updated, class_="foot")
+    + PRIVACY_HTML                            # [개인정보] 방문 기록 수집 안내 (맨 아래, 갱신 문구 밑)
 )
 page = LT + "!doctype html" + GT + "\n" + el("html", el("head", head) + el("body", body), lang="ko")
 open("index.html", "w", encoding="utf-8").write(page)
