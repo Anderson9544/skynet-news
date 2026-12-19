@@ -179,21 +179,25 @@ def curation_lookup(item):
     if image and title:
         return image, title
     got_img, got_title = "", ""
-    try:
-        r = requests.get(link, headers=HEADERS, timeout=(10, 20), allow_redirects=True)
-        # 카카오 도메인으로 도착했을 때만 읽는다 (엉뚱한 곳으로 가면 무시)
-        if r.status_code == 200 and kakao_host_ok(r.url):
-            soup = BeautifulSoup(r.content[:2 * 1024 * 1024], "html.parser")
-            m = soup.find("meta", attrs={"property": "og:image"})
-            if m and m.get("content"):
-                got_img = urljoin(r.url, m["content"].strip())
-            m = soup.find("meta", attrs={"property": "og:title"})
-            if m and m.get("content"):
-                got_title = m["content"].strip()
-        else:
-            print(f"  [큐레이션] 예상 밖 응답: {r.status_code} {r.url}", file=sys.stderr)
-    except requests.RequestException as ex:
-        print(f"  [큐레이션] 요청 오류: {ex}", file=sys.stderr)
+    for attempt in range(4):
+        try:
+            r = requests.get(link, headers=HEADERS, timeout=(10, 20), allow_redirects=True)
+            # 카카오 도메인으로 도착했을 때만 읽는다 (엉뚱한 곳으로 가면 무시)
+            if r.status_code == 200 and kakao_host_ok(r.url):
+                soup = BeautifulSoup(r.content[:2 * 1024 * 1024], "html.parser")
+                m = soup.find("meta", attrs={"property": "og:image"})
+                if m and m.get("content"):
+                    got_img = urljoin(r.url, m["content"].strip())
+                m = soup.find("meta", attrs={"property": "og:title"})
+                if m and m.get("content"):
+                    got_title = m["content"].strip()
+                if got_img:
+                    break
+            else:
+                print(f"  [큐레이션] 예상 밖 응답({attempt + 1}회): {r.status_code} {r.url}", file=sys.stderr)
+        except requests.RequestException as ex:
+            print(f"  [큐레이션] 요청 오류({attempt + 1}회): {ex}", file=sys.stderr)
+        time.sleep(3 * (attempt + 1))
     image = image or got_img
     title = title or got_title
     if not image.startswith("https://"):
@@ -309,6 +313,13 @@ if ANALYTICS_ENABLED:
 print("[큐레이션]", file=sys.stderr)
 AD_TOP = curation_ad("상단", CURATION_TOP) if CURATION_ENABLED else ""
 AD_BOTTOM = curation_ad("하단", CURATION_BOTTOM) if CURATION_ENABLED else ""
+
+# [큐레이션] 광고 이미지를 못 가져왔으면 발행을 중단 (실패 처리되어 기존 index.html이 유지됨)
+if CURATION_ENABLED:
+    for name, ad, cfg in (("상단", AD_TOP, CURATION_TOP), ("하단", AD_BOTTOM, CURATION_BOTTOM)):
+        if cfg.get("link") and (LT + "img") not in ad:
+            print(f"[큐레이션] {name} 광고 이미지 확보 실패, 발행 중단(기존 페이지 유지)", file=sys.stderr)
+            sys.exit(1)
 
 # [애널리틱스] head에 넣을 태그 만들기 (OFF면 빈 문자열이라 아무것도 안 들어감)
 GA_TAGS = ""
