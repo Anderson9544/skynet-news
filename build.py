@@ -33,13 +33,13 @@ CURATION_ENABLED = True
 #           자동 이름이 이상하면 여기에 원하는 제품 이름을 직접 적으세요)
 CURATION_TOP = dict(                       # 맨 위 광고
     link="https://gift-link.kakao.com/c/IXc8wreC",
-    image="",
-    title="",
+    image="https://img1.kakaocdn.net/thumb/C375x375@2x.q82/?fname=https%3A%2F%2Fst.kakaocdn.net%2Fproduct%2Fgift%2Fproduct%2F20261125134630_23caa20071be4994a2dda62ec4b74990.jpg",
+    title="아렌티 드립백 커피 3종 세트 (21개입, 3종X7개입) 드립 원두 커피 선물",
 )
 CURATION_BOTTOM = dict(                    # 맨 아래 광고
     link="https://gift-link.kakao.com/c/Q08a376s",
-    image="",
-    title="",
+    image="https://img1.kakaocdn.net/thumb/C375x375@2x.q82/?fname=https%3A%2F%2Fst.kakaocdn.net%2Fproduct%2Fgift%2Fproduct%2F20261130095514_e5f010d6202847a69a43af5585d010cc.png",
+    title="빵굽냥 머그컵 (3종 택1/핫초코 스틱 증정) 집들이 생일 홈카페 고양이 자취 이사 식기 귀여운 컵 선물",
 )
 
 # [큐레이션] 카카오 정책상 광고 밑에 반드시 넣어야 하는 안내 문구 (위/아래 광고 밑에 똑같이 들어갑니다)
